@@ -11,7 +11,7 @@ R33 只有 16MB Flash，**装不下 Clash + PassWall + SSR-Plus 三件套**。�
 
 | 参数 | 插件 | 说明 |
 |---|---|---|
-| `passwall` | PassWall | 默认只带 ss-rust / ssr-libev / trojan-plus 小内核 |
+| `passwall` | PassWall | 默认只带 ssr-libev / trojan-plus 等 C 实现小内核 |
 | `passwall2` | PassWall2 | 带 xray-core |
 | `ssrplus` | SSR-Plus | 来自 fw876/helloworld |
 | `openclash` | OpenClash | 内核需另外下载，建议放 TF 卡 |
@@ -46,3 +46,14 @@ chmod +x build_r33.sh
 - 备份 `/etc/config`，尤其 `network`、`wireless`。
 - 22.03 → 23.05 跨大版本，不建议“保留配置”升级。
 - 刷完先看 `df -h`，overlay 剩余空间小于 1MB 时不要装任何插件。
+
+## 已踩的坑
+
+**rust 系内核（shadowsocks-rust）在 23.05 上编不过。** `shadowsocks-rust` 会拉起 host 端 rustc 编译，而 rust 1.80.1 的 bootstrap 会去 `ci-artifacts.rust-lang.org` 下载预编译 LLVM，那个包已被官方删除，报：
+
+```
+curl: (22) The requested URL returned error: 404
+ERROR: failed to download llvm from ci
+```
+
+所以脚本里把所有 rust 系内核（`shadowsocks-rust-sslocal`、`INCLUDE_Shadowsocks_Rust_Client` 等）都设为 `n`，只保留 ssr-libev、trojan-plus 这类 C/C++ 实现。`make defconfig` 后脚本还会校验一次，防止被其他包间接勾上。
