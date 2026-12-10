@@ -14,7 +14,8 @@ R33 只有 16MB Flash，**装不下 Clash + PassWall + SSR-Plus 三件套**。�
 | `passwall` | PassWall | 默认只带 ssr-libev / trojan-plus 等 C 实现小内核 |
 | `passwall2` | PassWall2 | 带 xray-core |
 | `ssrplus` | SSR-Plus | 来自 fw876/helloworld |
-| `openclash` | OpenClash | 内核需另外下载，建议放 TF 卡 |
+
+> 不含 Clash / OpenClash：Meta 内核单文件约 8MB，16MB Flash 放不下，本项目只做上面三种。
 
 ## 用法
 
@@ -39,7 +40,6 @@ chmod +x build_r33.sh
 - 设备：`ramips/mt7620`，profile `hiwifi_hc5861`
 - PassWall：`Openwrt-Passwall/openwrt-passwall`（原 xiaorouji 仓库已迁移）
 - SSR-Plus：`fw876/helloworld` master
-- OpenClash：`vernesong/OpenClash` master
 
 ## 刷机注意
 
