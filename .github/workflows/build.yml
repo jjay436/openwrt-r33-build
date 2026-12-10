@@ -22,6 +22,22 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: 缓存 ccache（二次编译提速）
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ github.run_id }}
+          restore-keys: |
+            ccache-
+
+      - name: 缓存源码包 dl
+        uses: actions/cache@v4
+        with:
+          path: ~/r33-openwrt/dl
+          key: dl-${{ hashFiles('build_r33.sh') }}
+          restore-keys: |
+            dl-
+
       - name: 安装依赖
         run: |
           sudo apt-get update
