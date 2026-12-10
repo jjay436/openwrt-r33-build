@@ -83,9 +83,11 @@ CONFIG_PACKAGE_luci-theme-bootstrap=y
 CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
 CONFIG_PACKAGE_luci-mod-admin-full=y
 CONFIG_PACKAGE_dnsmasq-full=y
+CONFIG_PACKAGE_dnsmasq=n
 CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_ca-bundle=y
 CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_ip-tiny=n
 CONFIG_PACKAGE_kmod-tun=y
 CONFIG_PACKAGE_wpad-basic-mbedtls=y
 CONFIG_PACKAGE_ppp=y
@@ -94,6 +96,7 @@ CONFIG_PACKAGE_openssh-sftp-server=n
 CONFIG_PACKAGE_luci-app-attendedsysupgrade=n
 
 # --- 省空间 ---
+CONFIG_CCACHE=y
 CONFIG_STRIP_KERNEL_EXPORTS=y
 CONFIG_USE_MKLIBS=y
 CONFIG_TARGET_ROOTFS_SQUASHFS=y
@@ -168,6 +171,15 @@ if grep -qE "^CONFIG_PACKAGE_(rust|shadowsocks-rust-sslocal|shadowsocks-rust-sss
   grep -E "^CONFIG_PACKAGE_(rust|shadowsocks-rust-)" .config
   exit 1
 fi
+
+# 保险：互斥包不能同时选中，否则会在最后 package/install 阶段文件冲突
+for pair in "dnsmasq-full dnsmasq" "ip-full ip-tiny"; do
+  set -- $pair
+  if grep -q "^CONFIG_PACKAGE_$1=y" .config && grep -q "^CONFIG_PACKAGE_$2=y" .config; then
+    echo "!!! $1 与 $2 同时被选中，镜像打包会失败"
+    exit 1
+  fi
+done
 
 # ---------- 5. 下载 & 编译 ----------
 make -j"$JOBS" download
