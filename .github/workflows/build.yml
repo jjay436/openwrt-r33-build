@@ -1,0 +1,42 @@
+name: Build R33 OpenWrt
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "选择插件"
+        required: true
+        default: passwall
+        type: choice
+        options: [passwall, passwall2, ssrplus, openclash]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 清理磁盘
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache ecj fastjar file g++ gawk gettext git \
+            libelf-dev libncurses5-dev libncursesw5-dev libssl-dev python3 python3-distutils \
+            python3-setuptools python3-dev rsync subversion swig time unzip wget zlib1g-dev
+
+      - name: 编译
+        run: |
+          chmod +x build_r33.sh
+          ./build_r33.sh ${{ inputs.plugin }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-r33-${{ inputs.plugin }}
+          path: |
+            ~/r33-openwrt/bin/targets/ramips/mt7620/*sysupgrade.bin
+            ~/r33-openwrt/bin/targets/ramips/mt7620/*.buildinfo
