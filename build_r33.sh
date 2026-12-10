@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# 极路由3 / HiWiFi R33 (HC5861, MT7620A, 128MB RAM / 16MB Flash) OpenWrt 自编译脚本
+#
+# 用法：
+#   ./build_r33.sh passwall    # PassWall（推荐，小内核）
+#   ./build_r33.sh passwall2   # PassWall2
+#   ./build_r33.sh ssrplus     # SSR-Plus (helloworld)
+#   ./build_r33.sh openclash   # OpenClash
+#
+# 注意：16MB Flash 装不下三个插件，脚本一次只编一个；需要多个请用 U 盘 extroot。
+set -euo pipefail
+
+PLUGIN="${1:-passwall}"
+OW_VER="v23.05.5"          # 22.03 已 EOL，且 PassWall 仅保留 main 分支（要求 23.05+）
+SRC="$HOME/r33-openwrt"
+JOBS="$(nproc)"
+
+echo ">>> 目标插件: $PLUGIN    源码: $OW_VER    并行: $JOBS"
+
+# ---------- 1. 编译依赖 ----------
+if ! command -v gcc >/dev/null; then
+  sudo apt update
+  sudo apt install -y build-essential ccache ecj fastjar file g++ gawk gettext git \
+    java-propose-classpath libelf-dev libncurses5-dev libncursesw5-dev libssl-dev \
+    python3 python3-distutils python3-setuptools python3-dev rsync subversion swig \
+    time unzip wget zlib1g-dev
+fi
+
+# ---------- 2. 拉源码 ----------
+if [ ! -d "$SRC/.git" ]; then
+  git clone --depth 1 -b "$OW_VER" https://github.com/openwrt/openwrt.git "$SRC"
+fi
+cd "$SRC"
+
+# ---------- 3. feeds ----------
+sed -i '/passwall/d;/helloworld/d;/openclash/d' feeds.conf.default
+
+case "$PLUGIN" in
+  passwall)
+    echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main" >> feeds.conf.default
+    echo "src-git passwall          https://github.com/Openwrt-Passwall/openwrt-passwall.git;main"          >> feeds.conf.default
+    ;;
+  passwall2)
+    echo "src-git passwall_packages https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git;main" >> feeds.conf.default
+    echo "src-git passwall2         https://github.com/Openwrt-Passwall/openwrt-passwall2.git;main"         >> feeds.conf.default
+    ;;
+  ssrplus)
+    echo "src-git helloworld https://github.com/fw876/helloworld.git;master" >> feeds.conf.default
+    ;;
+  openclash)
+    echo "src-git openclash https://github.com/vernesong/OpenClash.git;master" >> feeds.conf.default
+    ;;
+  *) echo "未知参数: $PLUGIN"; exit 1 ;;
+esac
+
+./scripts/feeds update -a
+
+# 官方 packages 里有同名库，会和插件自带的冲突，先删掉
+rm -rf feeds/packages/net/{xray-core,v2ray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,\
+hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,\
+tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
+
+# 只安装需要的 feed，避免包名冲突
+./scripts/feeds install -a -p packages -p luci -p routing
+case "$PLUGIN" in
+  passwall)   ./scripts/feeds install -a -p passwall -p passwall_packages ;;
+  passwall2)  ./scripts/feeds install -a -p passwall2 -p passwall_packages ;;
+  ssrplus)    ./scripts/feeds install -a -p helloworld ;;
+  openclash)  ./scripts/feeds install -a -p openclash ;;
+esac
+
+# ---------- 4. .config ----------
+cat > .config <<EOF
+CONFIG_TARGET_ramips=y
+CONFIG_TARGET_ramips_mt7620=y
+CONFIG_TARGET_ramips_mt7620_DEVICE_hiwifi_hc5861=y
+CONFIG_TARGET_MULTI_PROFILE=n
+
+# --- 基础系统 ---
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-compat=y
+CONFIG_PACKAGE_luci-theme-bootstrap=y
+CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
+CONFIG_PACKAGE_luci-mod-admin-full=y
+CONFIG_PACKAGE_dnsmasq-full=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_ca-bundle=y
+CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_wpad-basic-mbedtls=y
+CONFIG_PACKAGE_ppp=y
+CONFIG_PACKAGE_ppp-mod-pppoe=y
+CONFIG_PACKAGE_openssh-sftp-server=n
+CONFIG_PACKAGE_luci-app-attendedsysupgrade=n
+
+# --- 省空间 ---
+CONFIG_STRIP_KERNEL_EXPORTS=y
+CONFIG_USE_MKLIBS=y
+CONFIG_TARGET_ROOTFS_SQUASHFS=y
+CONFIG_TARGET_ROOTFS_EXT4FS=n
+CONFIG_TARGET_ROOTFS_ISO=n
+EOF
+
+case "$PLUGIN" in
+  passwall)
+    cat >> .config <<'EOF'
+CONFIG_PACKAGE_luci-app-passwall=y
+CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
+# 内核按需裁剪：16MB Flash 建议只留小体积内核，xray 放 U 盘
+CONFIG_PACKAGE_shadowsocks-rust-sslocal=y
+CONFIG_PACKAGE_shadowsocksr-libev-ssr-redir=y
+CONFIG_PACKAGE_trojan-plus=y
+CONFIG_PACKAGE_xray-core=n
+CONFIG_PACKAGE_v2ray-core=n
+CONFIG_PACKAGE_sing-box=n
+CONFIG_PACKAGE_hysteria=n
+CONFIG_PACKAGE_naiveproxy=n
+CONFIG_PACKAGE_microsocks=n
+CONFIG_PACKAGE_chinadns-ng=y
+CONFIG_PACKAGE_dns2socks=y
+CONFIG_PACKAGE_ipt2socks=y
+CONFIG_PACKAGE_tcping=y
+EOF
+    ;;
+  passwall2)
+    cat >> .config <<'EOF'
+CONFIG_PACKAGE_luci-app-passwall2=y
+CONFIG_PACKAGE_luci-i18n-passwall2-zh-cn=y
+CONFIG_PACKAGE_xray-core=y
+CONFIG_PACKAGE_sing-box=n
+CONFIG_PACKAGE_v2ray-core=n
+CONFIG_PACKAGE_chinadns-ng=y
+EOF
+    ;;
+  ssrplus)
+    cat >> .config <<'EOF'
+CONFIG_PACKAGE_luci-app-ssr-plus=y
+CONFIG_PACKAGE_luci-i18n-ssr-plus-zh-cn=y
+CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_Shadowsocks_Rust_Client=y
+CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_ShadowsocksR_Libev_Client=y
+CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_V2ray_Plugin=y
+EOF
+    ;;
+  openclash)
+    cat >> .config <<'EOF'
+CONFIG_PACKAGE_luci-app-openclash=y
+CONFIG_PACKAGE_luci-i18n-openclash-zh-cn=y
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-nf-conntrack=y
+EOF
+    ;;
+esac
+
+make defconfig
+
+# ---------- 5. 下载 & 编译 ----------
+make -j"$JOBS" download
+make -j1 V=s
+
+BIN=$(ls -1t bin/targets/ramips/mt7620/*sysupgrade.bin 2>/dev/null | head -1 || true)
+if [ -n "$BIN" ]; then
+  SIZE=$(stat -c%s "$BIN")
+  echo ">>> 固件: $BIN   大小: $((SIZE/1024/1024))MB"
+  if [ "$SIZE" -gt 15000000 ]; then
+    echo "!!! 警告：超过 16MB Flash 可容纳范围（约 15.0MB），刷入会失败。请裁剪内核或换 extroot 方案。"
+  fi
+fi
