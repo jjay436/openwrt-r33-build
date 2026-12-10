@@ -5,9 +5,10 @@
 #   ./build_r33.sh passwall    # PassWall（推荐，小内核）
 #   ./build_r33.sh passwall2   # PassWall2
 #   ./build_r33.sh ssrplus     # SSR-Plus (helloworld)
-#   ./build_r33.sh openclash   # OpenClash
 #
-# 注意：16MB Flash 装不下三个插件，脚本一次只编一个；需要多个请用 U 盘 extroot。
+# 说明：不提供 Clash/OpenClash。16MB Flash 塞不下 Meta 内核（单个约 8MB），
+#       且本项目只做 PassWall / PassWall2 / SSR-Plus 三种。
+# 注意：16MB Flash 装不下多个插件，脚本一次只编一个；需要多个请用 U 盘 extroot。
 set -euo pipefail
 
 PLUGIN="${1:-passwall}"
@@ -47,10 +48,7 @@ case "$PLUGIN" in
   ssrplus)
     echo "src-git helloworld https://github.com/fw876/helloworld.git;master" >> feeds.conf.default
     ;;
-  openclash)
-    echo "src-git openclash https://github.com/vernesong/OpenClash.git;master" >> feeds.conf.default
-    ;;
-  *) echo "未知参数: $PLUGIN"; exit 1 ;;
+  *) echo "未知参数: $PLUGIN（可选 passwall / passwall2 / ssrplus）"; exit 1 ;;
 esac
 
 ./scripts/feeds update -a
@@ -66,7 +64,6 @@ case "$PLUGIN" in
   passwall)   ./scripts/feeds install -a -p passwall -p passwall_packages ;;
   passwall2)  ./scripts/feeds install -a -p passwall2 -p passwall_packages ;;
   ssrplus)    ./scripts/feeds install -a -p helloworld ;;
-  openclash)  ./scripts/feeds install -a -p openclash ;;
 esac
 
 # ---------- 4. .config ----------
@@ -151,14 +148,6 @@ CONFIG_PACKAGE_luci-i18n-ssr-plus-zh-cn=y
 CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_Shadowsocks_Rust_Client=n
 CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_ShadowsocksR_Libev_Client=y
 CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_V2ray_Plugin=y
-EOF
-    ;;
-  openclash)
-    cat >> .config <<'EOF'
-CONFIG_PACKAGE_luci-app-openclash=y
-CONFIG_PACKAGE_luci-i18n-openclash-zh-cn=y
-CONFIG_PACKAGE_kmod-inet-diag=y
-CONFIG_PACKAGE_kmod-nf-conntrack=y
 EOF
     ;;
 esac
