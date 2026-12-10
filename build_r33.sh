@@ -59,12 +59,30 @@ hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,sim
 tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
 
 # 只安装需要的 feed，避免包名冲突
-./scripts/feeds install -a -p packages -p luci -p routing
+./scripts/feeds install -a -p packages
+./scripts/feeds install -a -p luci
+./scripts/feeds install -a -p routing
 case "$PLUGIN" in
-  passwall)   ./scripts/feeds install -a -p passwall -p passwall_packages ;;
-  passwall2)  ./scripts/feeds install -a -p passwall2 -p passwall_packages ;;
-  ssrplus)    ./scripts/feeds install -a -p helloworld ;;
+  passwall)   ./scripts/feeds install -a -p passwall_packages
+              ./scripts/feeds install luci-app-passwall ;;
+  passwall2)  ./scripts/feeds install -a -p passwall_packages
+              ./scripts/feeds install luci-app-passwall2 ;;
+  ssrplus)    ./scripts/feeds install -a -p helloworld
+              ./scripts/feeds install luci-app-ssr-plus ;;
 esac
+
+# 校验：LuCI 应用必须真的被装进 package/feeds/，否则 .config 里的符号会被 defconfig 悄悄丢掉
+case "$PLUGIN" in
+  passwall)   APP=luci-app-passwall ;;
+  passwall2)  APP=luci-app-passwall2 ;;
+  ssrplus)    APP=luci-app-ssr-plus ;;
+esac
+if ! ls -d package/feeds/*/"$APP" >/dev/null 2>&1; then
+  echo "!!! $APP 没有被安装到 package/feeds/，feeds install 阶段有问题"
+  ls package/feeds/ 2>/dev/null
+  exit 1
+fi
+echo ">>> 已安装: $(ls -d package/feeds/*/"$APP")"
 
 # ---------- 4. .config ----------
 cat > .config <<EOF
@@ -170,6 +188,13 @@ for pair in "dnsmasq-full dnsmasq" "ip-full ip-tiny"; do
   fi
 done
 
+# 保险：LuCI 应用必须真的进了 .config，否则 defconfig 会把它悄悄丢掉，编出一个空壳固件
+if ! grep -q "^CONFIG_PACKAGE_$APP=y" .config; then
+  echo "!!! .config 里没有 $APP=y，说明依赖没满足被 defconfig 丢掉了"
+  grep -E "^# CONFIG_PACKAGE_$APP" .config
+  exit 1
+fi
+
 # ---------- 5. 下载 & 编译 ----------
 make -j"$JOBS" download
 make -j1 V=s
@@ -180,5 +205,14 @@ if [ -n "$BIN" ]; then
   echo ">>> 固件: $BIN   大小: $((SIZE/1024/1024))MB"
   if [ "$SIZE" -gt 15000000 ]; then
     echo "!!! 警告：超过 16MB Flash 可容纳范围（约 15.0MB），刷入会失败。请裁剪内核或换 extroot 方案。"
+  fi
+  MAN=$(ls bin/targets/ramips/mt7620/*.manifest 2>/dev/null | head -1 || true)
+  if [ -n "$MAN" ]; then
+    if grep -q "^$APP " "$MAN"; then
+      echo ">>> 已确认镜像内包含 $APP"
+    else
+      echo "!!! 镜像里没有 $APP，固件不可用"
+      exit 1
+    fi
   fi
 fi
