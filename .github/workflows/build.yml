@@ -8,7 +8,7 @@ on:
         required: true
         default: passwall
         type: choice
-        options: [passwall, passwall2, ssrplus, openclash]
+        options: [passwall, passwall2, ssrplus]
 
 jobs:
   build:
