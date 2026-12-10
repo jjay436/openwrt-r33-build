@@ -106,9 +106,17 @@ case "$PLUGIN" in
     cat >> .config <<'EOF'
 CONFIG_PACKAGE_luci-app-passwall=y
 CONFIG_PACKAGE_luci-i18n-passwall-zh-cn=y
-# 内核按需裁剪：16MB Flash 建议只留小体积内核，xray 放 U 盘
-CONFIG_PACKAGE_shadowsocks-rust-sslocal=y
+# 内核按需裁剪：16MB Flash 只留 C 实现的小内核。
+# 注意：shadowsocks-rust 会拉起 host 端 rustc 编译，而 23.05 的 rust 1.80.1 在
+# download-ci-llvm 时预编译包已 404，必然失败，所以一律关闭 rust 系内核。
+CONFIG_PACKAGE_shadowsocks-rust-sslocal=n
+CONFIG_PACKAGE_shadowsocks-rust-ssserver=n
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Client=n
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Shadowsocks_Rust_Server=n
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_ShadowsocksR_Libev_Client=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Simple_Obfs=y
 CONFIG_PACKAGE_shadowsocksr-libev-ssr-redir=y
+CONFIG_PACKAGE_shadowsocksr-libev-ssr-local=y
 CONFIG_PACKAGE_trojan-plus=y
 CONFIG_PACKAGE_xray-core=n
 CONFIG_PACKAGE_v2ray-core=n
@@ -136,7 +144,8 @@ EOF
     cat >> .config <<'EOF'
 CONFIG_PACKAGE_luci-app-ssr-plus=y
 CONFIG_PACKAGE_luci-i18n-ssr-plus-zh-cn=y
-CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_Shadowsocks_Rust_Client=y
+# rust 系内核在 23.05 上编不过（llvm 预编译包 404），只留 C 实现
+CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_Shadowsocks_Rust_Client=n
 CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_ShadowsocksR_Libev_Client=y
 CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_V2ray_Plugin=y
 EOF
@@ -152,6 +161,13 @@ EOF
 esac
 
 make defconfig
+
+# 保险：rust 系包一旦被选中，host 编译阶段必定因 llvm 预编译包 404 失败
+if grep -qE "^CONFIG_PACKAGE_(rust|shadowsocks-rust-sslocal|shadowsocks-rust-ssserver)=y" .config; then
+  echo "!!! .config 仍选中 rust 系包，编译会失败，请检查内核选择"
+  grep -E "^CONFIG_PACKAGE_(rust|shadowsocks-rust-)" .config
+  exit 1
+fi
 
 # ---------- 5. 下载 & 编译 ----------
 make -j"$JOBS" download
