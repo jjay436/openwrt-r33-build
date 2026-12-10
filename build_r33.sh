@@ -34,7 +34,7 @@ fi
 cd "$SRC"
 
 # ---------- 3. feeds ----------
-sed -i '/passwall/d;/helloworld/d;/openclash/d' feeds.conf.default
+sed -i '/passwall/d;/helloworld/d' feeds.conf.default
 
 case "$PLUGIN" in
   passwall)
