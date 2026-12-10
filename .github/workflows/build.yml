@@ -55,4 +55,5 @@ jobs:
           name: openwrt-r33-${{ inputs.plugin }}
           path: |
             ~/r33-openwrt/bin/targets/ramips/mt7620/*sysupgrade.bin
+            ~/r33-openwrt/bin/targets/ramips/mt7620/*.manifest
             ~/r33-openwrt/bin/targets/ramips/mt7620/*.buildinfo
