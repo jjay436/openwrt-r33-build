@@ -10,11 +10,14 @@
 #       那种设备请用 build_r33.sh）。
 set -euo pipefail
 
-OW_VER="v23.05.5"
+OW_VER="openwrt-24.10"      # 23.05 自带 go 1.21，编不动新版 sing-box，换 24.10（go 1.23）
 SRC="$HOME/mi4-openwrt"
 DL_CACHE="$HOME/dl-cache"
 JOBS="$(nproc)"
 APP="luci-app-passwall"
+# passwall-packages 里的 sing-box 已经跟到 1.14.x，go.mod 要求 go >= 1.26，
+# 而 24.10 的 go 只有 1.23.x。这里把 sing-box 钉在 1.12.8（go.mod 要求 1.23.1）。
+SB_VER="1.12.8"
 
 echo ">>> 目标: 小米路由器4 / mt7621    源码: $OW_VER    并行: $JOBS"
 
@@ -31,6 +34,14 @@ fi
 if [ -d "$SRC" ] && [ ! -d "$SRC/.git" ]; then
   echo ">>> $SRC 不是有效的源码树，清理后重来"
   rm -rf "$SRC"
+fi
+# 源码版本换了（比如从 v23.05.5 换到 openwrt-24.10）必须重拉，否则 .config 与源码不匹配
+if [ -d "$SRC/.git" ]; then
+  CUR="$(git -C "$SRC" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  if [ "$CUR" != "$OW_VER" ] && [ "$CUR" != "HEAD" ]; then
+    echo ">>> $SRC 当前在 $CUR，需要 $OW_VER，清理后重拉"
+    rm -rf "$SRC"
+  fi
 fi
 if [ ! -d "$SRC/.git" ]; then
   git clone --depth 1 -b "$OW_VER" https://github.com/openwrt/openwrt.git "$SRC"
@@ -58,6 +69,25 @@ tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls}
 ./scripts/feeds install -a -p routing
 ./scripts/feeds install -a -p passwall_packages
 ./scripts/feeds install luci-app-passwall
+
+# 把 sing-box 钉到能和当前 go 工具链编过的版本（不钉会因 go.mod 要求 1.26 直接失败）
+SB_MK=""
+for f in feeds/passwall_packages/sing-box/Makefile package/feeds/*/sing-box/Makefile; do
+  [ -f "$f" ] && SB_MK="$f"
+done
+if [ -z "$SB_MK" ]; then
+  echo "!!! 找不到 sing-box 的 Makefile，passwall_packages feed 有问题"
+  exit 1
+fi
+SUP_VER="$(sed -n 's/^PKG_VERSION:=//p' "$SB_MK" | head -1)"
+if [ "$SUP_VER" != "$SB_VER" ]; then
+  echo ">>> sing-box 上游版本 $SUP_VER，改为 $SB_VER"
+  sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$SB_VER/" "$SB_MK"
+  sed -i "s/^PKG_HASH:=.*/PKG_HASH:=skip/" "$SB_MK"
+fi
+grep -q "^PKG_VERSION:=$SB_VER" "$SB_MK" || { echo "!!! sing-box 版本改写失败"; exit 1; }
+echo ">>> sing-box 版本: $(sed -n 's/^PKG_VERSION:=//p' "$SB_MK" | head -1)  ($SB_MK)"
+echo ">>> go 工具链: $(sed -n 's/^GO_VERSION_MAJOR_MINOR:=//p' feeds/packages/lang/golang/golang/Makefile | head -1).$(sed -n 's/^GO_VERSION_PATCH:=//p' feeds/packages/lang/golang/golang/Makefile | head -1)"
 
 if ! ls -d package/feeds/*/"$APP" >/dev/null 2>&1; then
   echo "!!! $APP 没有被安装到 package/feeds/，feeds install 阶段有问题"
