@@ -14,6 +14,7 @@ set -euo pipefail
 PLUGIN="${1:-passwall}"
 OW_VER="v23.05.5"          # 22.03 已 EOL，且 PassWall 仅保留 main 分支（要求 23.05+）
 SRC="$HOME/r33-openwrt"
+DL_CACHE="$HOME/dl-cache"  # 源码包缓存，独立于源码目录，避免缓存目录挡住 git clone
 JOBS="$(nproc)"
 
 echo ">>> 目标插件: $PLUGIN    源码: $OW_VER    并行: $JOBS"
@@ -28,10 +29,21 @@ if ! command -v gcc >/dev/null; then
 fi
 
 # ---------- 2. 拉源码 ----------
+# 目录存在但不是 git 仓库（例如上次中断留下的残骸）时先清掉，否则 git clone 会报
+# "destination path already exists and is not an empty directory"
+if [ -d "$SRC" ] && [ ! -d "$SRC/.git" ]; then
+  echo ">>> $SRC 不是有效的源码树，清理后重来"
+  rm -rf "$SRC"
+fi
 if [ ! -d "$SRC/.git" ]; then
   git clone --depth 1 -b "$OW_VER" https://github.com/openwrt/openwrt.git "$SRC"
 fi
 cd "$SRC"
+
+# 源码包目录指向缓存，命中缓存时省掉重复下载
+mkdir -p "$DL_CACHE"
+if [ -e "$SRC/dl" ] && [ ! -L "$SRC/dl" ]; then rm -rf "$SRC/dl"; fi
+ln -sfn "$DL_CACHE" "$SRC/dl"
 
 # ---------- 3. feeds ----------
 sed -i '/passwall/d;/helloworld/d' feeds.conf.default
