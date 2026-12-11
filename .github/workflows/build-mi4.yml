@@ -1,0 +1,53 @@
+name: Build Mi Router 4 OpenWrt (PassWall + sing-box)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: 清理磁盘
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: 缓存 ccache（二次编译提速）
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-mi4-${{ github.run_id }}
+          restore-keys: |
+            ccache-mi4-
+            ccache-
+
+      - name: 缓存源码包 dl
+        uses: actions/cache@v4
+        with:
+          path: ~/dl-cache
+          key: dl-mi4-${{ hashFiles('build_mi4.sh') }}
+          restore-keys: |
+            dl-
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ccache ecj fastjar file g++ gawk gettext git \
+            libelf-dev libncurses5-dev libncursesw5-dev libssl-dev python3 python3-distutils \
+            python3-setuptools python3-dev rsync subversion swig time unzip wget zlib1g-dev
+
+      - name: 编译
+        run: |
+          chmod +x build_mi4.sh
+          ./build_mi4.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwrt-mi4-passwall-singbox
+          path: |
+            ~/mi4-openwrt/bin/targets/ramips/mt7621/*xiaomi_mi-router-4*sysupgrade*.bin
+            ~/mi4-openwrt/bin/targets/ramips/mt7621/*.manifest
+            ~/mi4-openwrt/bin/targets/ramips/mt7621/*.buildinfo
