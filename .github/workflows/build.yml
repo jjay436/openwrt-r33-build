@@ -33,7 +33,7 @@ jobs:
       - name: 缓存源码包 dl
         uses: actions/cache@v4
         with:
-          path: ~/r33-openwrt/dl
+          path: ~/dl-cache
           key: dl-${{ hashFiles('build_r33.sh') }}
           restore-keys: |
             dl-
